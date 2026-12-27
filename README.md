@@ -6,12 +6,13 @@ A dependency-free C++17 command-line simulator for comparing classic operating s
 
 - First-Come, First-Served (FCFS)
 - Non-preemptive Shortest Job First (SJF)
+- Preemptive Shortest Remaining Time First (SRTF)
 - Round Robin with configurable time quantum
 - Timeline including idle CPU intervals
 - Completion, turnaround, waiting and response times for every process
 - Validation of malformed process rows and invalid scheduling inputs
 
-This is an educational simulation of a single CPU, not an operating system scheduler. Arrival and burst times are integer time units. Ties preserve arrival/input order. Round Robin queues new arrivals before requeuing the interrupted job.
+This is an educational simulation of a single CPU, not an operating system scheduler. Arrival and burst times are integer time units. Ties preserve arrival/input order. SRTF reconsiders scheduling on each arrival and completion, preempting a running process when a shorter remaining job is ready. Round Robin queues new arrivals before requeuing the interrupted job.
 
 ## Build and run
 
@@ -21,6 +22,7 @@ With a C++17 compiler:
 g++ -std=c++17 -O2 -Wall -Wextra -pedantic main.cpp -o cpu-scheduler
 ./cpu-scheduler fcfs < example.txt
 ./cpu-scheduler sjf < example.txt
+./cpu-scheduler srtf < example.txt
 ./cpu-scheduler rr 2 < example.txt
 ```
 
@@ -41,7 +43,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The tests cover known execution sequences, ties, idle time, invalid inputs, and randomized schedules. Randomized checks validate burst conservation, arrival constraints, timeline continuity, and computed metrics across all three policies.
+The tests cover known execution sequences, ties, idle time, invalid inputs, and randomized schedules. Randomized checks validate burst conservation, arrival constraints, timeline continuity, and computed metrics across all four policies. SRTF is also compared against a simple independent time-unit reference scheduler for randomized inputs.
 
 ## Metrics
 

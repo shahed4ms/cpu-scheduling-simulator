@@ -15,7 +15,7 @@ struct Process { std::string id; Time arrival; Time burst; };
 struct Slice { std::string id; Time start; Time end; };
 struct Metrics { std::string id; Time completion, turnaround, waiting, response; };
 struct Result { std::vector<Slice> timeline; std::vector<Metrics> metrics; };
-enum class Policy { FCFS, SJF, RoundRobin };
+enum class Policy { FCFS, SJF, RoundRobin, SRTF };
 
 inline Result simulate(const std::vector<Process>& processes, Policy policy, Time quantum = 2) {
     if (processes.empty()) throw std::invalid_argument("at least one process is required");
@@ -61,17 +61,30 @@ inline Result simulate(const std::vector<Process>& processes, Policy policy, Tim
             enqueue();
         }
         auto selected = ready.begin();
-        if (policy == Policy::SJF) {
+        if (policy == Policy::SJF || policy == Policy::SRTF) {
             selected = std::min_element(ready.begin(), ready.end(), [&](auto a, auto b) {
-                return remaining[a] < remaining[b];
+                if (remaining[a] != remaining[b]) return remaining[a] < remaining[b];
+                if (policy == Policy::SRTF) {
+                    if (processes[a].arrival != processes[b].arrival)
+                        return processes[a].arrival < processes[b].arrival;
+                    return a < b;
+                }
+                return false;
             });
         }
         auto i = *selected;
         ready.erase(selected);
         if (first[i] == -1) first[i] = now;
         Time duration = policy == Policy::RoundRobin ? std::min(quantum, remaining[i]) : remaining[i];
+        // SRTF only needs to reconsider the CPU at a new arrival or completion.
+        if (policy == Policy::SRTF && next < n)
+            duration = std::min(duration, processes[order[next]].arrival - now);
         Time end = now + duration;
-        result.timeline.push_back({processes[i].id, now, end});
+        if (policy == Policy::SRTF && !result.timeline.empty() &&
+            result.timeline.back().id == processes[i].id)
+            result.timeline.back().end = end;
+        else
+            result.timeline.push_back({processes[i].id, now, end});
         now = end;
         remaining[i] -= duration;
         // Arrivals at the end of a time slice join before the requeued process.

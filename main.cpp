@@ -5,11 +5,12 @@
 
 int main(int argc, char* argv[]) {
     try {
-        if (argc < 2 || argc > 3) throw std::invalid_argument("usage: cpu-scheduler fcfs|sjf|rr [quantum]");
+        if (argc < 2 || argc > 3) throw std::invalid_argument("usage: cpu-scheduler fcfs|sjf|srtf|rr [quantum]");
         const std::string name = argv[1];
         cpu::Policy policy;
         if (name == "fcfs") policy = cpu::Policy::FCFS;
         else if (name == "sjf") policy = cpu::Policy::SJF;
+        else if (name == "srtf") policy = cpu::Policy::SRTF;
         else if (name == "rr") policy = cpu::Policy::RoundRobin;
         else throw std::invalid_argument("unknown policy: " + name);
         cpu::Time quantum = 2;

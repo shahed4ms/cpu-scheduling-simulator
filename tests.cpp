@@ -37,6 +37,30 @@ void validate(const std::vector<Process>& ps, const Result& result) {
         check(m.response == first[p.id] - p.arrival && m.response >= 0, "response");
     }
 }
+// Deliberately simple unit-by-unit oracle for small inputs.
+void validateSrtf(const std::vector<Process>& ps, const Result& result) {
+    std::vector<Time> left;
+    for (const auto& p : ps) left.push_back(p.burst);
+    Time now = 0;
+    for (const auto& slice : result.timeline) {
+        for (; now < slice.end; ++now) {
+            std::size_t best = ps.size();
+            for (std::size_t i = 0; i < ps.size(); ++i) {
+                if (ps[i].arrival > now || left[i] == 0) continue;
+                if (best == ps.size() || left[i] < left[best] ||
+                    (left[i] == left[best] && ps[i].arrival < ps[best].arrival))
+                    best = i;
+            }
+            if (best == ps.size())
+                check(slice.id == "IDLE", "SRTF oracle expected idle");
+            else {
+                check(slice.id == ps[best].id, "SRTF oracle expected shortest remaining job");
+                --left[best];
+            }
+        }
+    }
+    for (auto rem : left) check(rem == 0, "SRTF oracle unfinished job");
+}
 int main() {
     try {
         const std::vector<Process> ps{{"A",0,5},{"B",1,2},{"C",1,1}};
@@ -57,15 +81,32 @@ int main() {
         rejects([]{simulate({{"A",0,1}}, Policy::RoundRobin,0);});
         rejects([]{simulate({{"IDLE",0,1}}, Policy::FCFS);});
         rejects([]{simulate({{"A",std::numeric_limits<Time>::max(),1}}, Policy::FCFS);});
+        auto preempt = simulate({{"A",0,8},{"B",2,3},{"C",3,1}}, Policy::SRTF);
+        check(preempt.timeline.size() == 5 && preempt.timeline[0].end == 2 &&
+              preempt.timeline[1].id == "B" && preempt.timeline[2].id == "C" &&
+              preempt.metrics[0].completion == 12 && preempt.metrics[1].completion == 6 &&
+              preempt.metrics[2].completion == 4, "SRTF multiple preemptions");
+        auto equal = simulate({{"A",0,4},{"B",2,2}}, Policy::SRTF);
+        check(equal.timeline.size() == 2 && equal.timeline[0].id == "A" &&
+              equal.timeline[0].end == 4, "SRTF equal remaining time does not preempt older job");
+        auto large = simulate({{"A",0,1000000000000LL},{"B",1,2}}, Policy::SRTF);
+        check(large.timeline.size() == 3 && large.metrics[0].completion == 1000000000002LL,
+              "SRTF jumps over large intervals");
+        auto srtfIdle = simulate({{"A",3,1},{"B",8,1}}, Policy::SRTF);
+        check(srtfIdle.timeline.size() == 4 && srtfIdle.timeline[0].id == "IDLE" &&
+              srtfIdle.timeline[2].id == "IDLE", "SRTF idle gaps");
         std::mt19937 rng(42);
         for (int t = 0; t < 100; ++t) {
             std::vector<Process> input;
             int n = 1 + rng()%12;
             for (int i=0;i<n;++i) input.push_back({"P"+std::to_string(i),static_cast<Time>(rng()%20),static_cast<Time>(rng()%10+1)});
-            for (auto policy : {Policy::FCFS,Policy::SJF,Policy::RoundRobin})
-                validate(input, simulate(input,policy,1+rng()%5));
+            for (auto policy : {Policy::FCFS,Policy::SJF,Policy::RoundRobin,Policy::SRTF}) {
+                auto result = simulate(input,policy,1+rng()%5);
+                validate(input, result);
+                if (policy == Policy::SRTF) validateSrtf(input, result);
+            }
         }
-        std::cout << "12 targeted checks and 300 randomized schedule validations passed.\n";
+        std::cout << "16 targeted checks, 400 randomized schedule validations and 100 SRTF oracle comparisons passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
